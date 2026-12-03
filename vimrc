@@ -201,7 +201,9 @@ function! s:Apply(name) abort
   call s:StatusIns(0)
   " optional companion file (tools.vim) can re-tint extra groups after a theme change
   if exists('*CvAfterTheme') | call CvAfterTheme(p, function('s:H')) | endif
-  redraw!
+  " not while the vimrc is still loading: that paints Vim onto the main screen
+  " before the alternate screen is entered, and your terminal text is lost on :q
+  if v:vim_did_enter | redraw! | endif
 endfunction
 
 " statusline turns green-ish in insert mode: a non-color-only cue is the

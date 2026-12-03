@@ -65,8 +65,47 @@ popular schemes; no third-party scheme code.
 | Shell + ls/grep/less/man + tmux bar | `theme hc` |
 | Make it permanent | Put `CVIM_THEME=hc` above the `source` line, or at the top of `bashrc.sh`. Vim reads that variable at startup, so one setting themes both |
 
-Vim paints its own background. The shell can't, so `theme` prints the hex
-background to set in your terminal profile for the shell to match.
+Vim paints its own background. For the shell, `theme` prints the hex background
+to set in your terminal profile, or use `termbg` below to set it for you.
+
+## Terminal background (`termbg`, bashrc.sh only)
+
+Changes the background of the terminal window itself, and its default text color
+to match so text can't vanish. Separate from the Vim themes: Vim keeps painting
+its own background and is untouched.
+
+| Command | Does |
+|---|---|
+| `termbg` | list presets |
+| `termbg softgray` | soft gray (also `gray`, a touch lighter) |
+| `termbg ocean` | happy dark colors: `ocean` `plum` `forest` `berry` `sunset` |
+| `termbg butter` | soft light colors for bright rooms or glare sensitivity: `cloud` `butter` `mint` `sky` `peach` `lavender`. Use with `theme paper` |
+| `termbg '#1a2b3c'` | any color; black or white text is chosen for you |
+| `termbg reset` | back to your profile's colors |
+| permanent | `CVIM_TERMBG=softgray` above the `source` line |
+
+Readability (WCAG contrast; 4.5:1 is the usual floor, 7:1 is AAA):
+
+| Preset | Default text | Prompt/`ls` accents (night theme, worst color) |
+|---|---|---|
+| softgray `#2e3033` | 10.6:1 | 4.4:1 |
+| gray `#353535` | 9.8:1 | 4.1:1 |
+| ocean / plum / forest / berry / sunset | 9.9 to 10.4:1 | 4.2 to 4.3:1 |
+| light presets (with `theme paper`) | 14.3 to 15.9:1 | 3.7 to 4.1:1 |
+
+Default text clears AAA everywhere. The colored accents were tuned for near-black
+(night is 6.0:1 on its own background), so they drop to about 4:1 here. They are
+bold and still readable, but that is why the grays stop at a charcoal-ish soft
+gray: a lighter "normal" gray would push the red error color below 4:1. The
+pure-black `hc` theme is made for a black background, so use `termbg reset` with it.
+
+It sends two standard color escape codes (OSC 10/11) and only ever a validated
+`#rrggbb`. It works in iTerm2, Ghostty, kitty, WezTerm, Alacritty, gnome-terminal
+and most xterm-likes. **Terminal.app ignores them**, and inside **tmux** they are
+blocked by design (`allow-passthrough off`); in both cases `termbg` prints the exact
+profile setting or `tmux select-pane -P` command to use instead. The color is a
+property of your local window, so it stays after you `ssh` out; run
+`printf '\e]111\a\e]110\a'` locally (or open a new tab) to clear it.
 
 ## Your workflow list, answered
 

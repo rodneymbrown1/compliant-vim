@@ -12,11 +12,13 @@
 #
 #  WHAT THIS FILE DOES NOT DO   (security reviewers: grep to confirm)
 #    - NO network, NO eval, NO sourcing, NO sudo, NO background processes.
-#    - NO new commands except `theme`; NO functions that run other programs.
+#    - NO new commands except `theme` and `termbg`; NO functions that run other programs.
 #    - NO changes to PATH, history, key bindings, shell options, tmux or files.
 #    - Only aliases: color flags on ls and grep.
+#    - `termbg` sends two standard "set colors" escape codes (OSC 10 and 11) to
+#      this terminal window, and only ever a validated #rrggbb value.
 #
-#  Type  theme  to see/switch themes.
+#  Type  theme  to see/switch themes.   Type  termbg  to change the background.
 ################################################################################
 
 [[ $- == *i* ]] || return 0      # interactive shells only
@@ -84,7 +86,101 @@ theme() {
   _cv_palette "$1" || { echo "unknown theme: $1   (night warm frost hc paper mono)"; return 1; }
   CVIM_THEME=$1; export CVIM_THEME
   _cv_apply
-  [ -n "$C_BG" ] && echo "theme $1. For best results set your terminal profile background to $C_BG"
+  [ -n "$C_BG" ] && echo "theme $1. For best results set your terminal profile background to $C_BG   (or: termbg)"
+  _cv_bgwarn
+  return 0
+}
+
+# ------------------------------------------------------- terminal background
+# termbg              list presets
+# termbg softgray     change THIS terminal window's background, and its default
+#                     text color to match (so text can never vanish)
+# termbg '#1a2b3c'    any color; text is picked black or white for you
+# termbg reset        back to your terminal profile's own colors
+#
+# Presets come in two kinds. dark ones go with the dark themes (night warm
+# frost); light ones go with `theme paper`. Default text is >= 9:1 contrast on
+# every preset. The colored prompt/ls accents were tuned for near-black, so they
+# land at ~4:1 on the dark presets: still readable, but go lighter than these
+# only if you also accept dimmer accents. The pure-black `hc` theme is built for
+# a black background; use `termbg reset` with it.
+_cv_bgset() {                # $1 = preset name or #rrggbb  ->  T_BG T_FG T_MODE
+  T_BG= T_FG= T_MODE=
+  case $1 in
+    # soft + normal gray
+    softgray) T_BG='#2e3033' T_FG='#e6e6e6' T_MODE=dark ;;
+    gray)     T_BG='#353535' T_FG='#e6e6e6' T_MODE=dark ;;
+    # happy dark colors
+    ocean)    T_BG='#1c3842' T_FG='#e6e6e6' T_MODE=dark ;;
+    plum)     T_BG='#3a2b4a' T_FG='#e6e6e6' T_MODE=dark ;;
+    forest)   T_BG='#213628' T_FG='#e6e6e6' T_MODE=dark ;;
+    berry)    T_BG='#4a2837' T_FG='#e6e6e6' T_MODE=dark ;;
+    sunset)   T_BG='#403022' T_FG='#e6e6e6' T_MODE=dark ;;
+    # soft light colors (go with `theme paper`)
+    cloud)    T_BG='#f0f1f2' T_FG='#1c1c1c' T_MODE=light ;;
+    butter)   T_BG='#fff8d6' T_FG='#1c1c1c' T_MODE=light ;;
+    mint)     T_BG='#e3f6ea' T_FG='#1c1c1c' T_MODE=light ;;
+    sky)      T_BG='#e1f0fb' T_FG='#1c1c1c' T_MODE=light ;;
+    peach)    T_BG='#ffeadb' T_FG='#1c1c1c' T_MODE=light ;;
+    lavender) T_BG='#efe8fa' T_FG='#1c1c1c' T_MODE=light ;;
+    # any color: exactly '#' + 6 hex digits, nothing else ever reaches the terminal
+    '#'[[:xdigit:]][[:xdigit:]][[:xdigit:]][[:xdigit:]][[:xdigit:]][[:xdigit:]])
+      local h=${1#\#}
+      T_BG=$1
+      if [ $(( (0x${h:0:2} * 299 + 0x${h:2:2} * 587 + 0x${h:4:2} * 114) / 1000 )) -gt 140 ]
+      then T_FG='#1c1c1c' T_MODE=light
+      else T_FG='#e6e6e6' T_MODE=dark
+      fi ;;
+    *) return 1 ;;
+  esac
+}
+
+# send the colors. returns 0 sent, 1 tmux, 2 Terminal.app, 3 not a terminal
+_cv_bg_send() {
+  [ -n "${TMUX:-}" ] && return 1
+  [ "${TERM_PROGRAM:-}" = Apple_Terminal ] && return 2
+  [ -t 1 ] || return 3
+  printf '\e]11;%s\a\e]10;%s\a' "$T_BG" "$T_FG"
+}
+
+# say so if the background and the theme are on opposite sides of light/dark
+_cv_bgwarn() {
+  [ -n "${_CV_BGMODE:-}" ] && [ "$CVIM_THEME" != mono ] || return 0
+  local tm=dark; [ "$CVIM_THEME" = paper ] && tm=light
+  if [ "$_CV_BGMODE" != "$tm" ]; then
+    echo "note: that is a $_CV_BGMODE background but theme '$CVIM_THEME' is a $tm theme; run  theme $([ "$_CV_BGMODE" = light ] && echo paper || echo night)  so the prompt colors stay readable"
+  elif [ "$CVIM_THEME" = hc ]; then
+    echo "note: hc is built for a pure black background; termbg reset gives it back"
+  fi
+  return 0
+}
+
+termbg() {
+  case ${1:-} in
+    ''|list)
+      echo "dark  (night warm frost):  softgray gray | ocean plum forest berry sunset"
+      echo "light (theme paper)     :  cloud butter mint sky peach lavender"
+      echo "usage : termbg NAME   |   termbg '#rrggbb'   |   termbg reset      current: ${CVIM_TERMBG:-none}"
+      echo "permanent: put  CVIM_TERMBG=softgray  above the source line"
+      return 0 ;;
+    reset|off)
+      CVIM_TERMBG= _CV_BGMODE=
+      if [ -n "${TMUX:-}" ]; then echo "inside tmux, run:  tmux select-pane -P 'bg=default,fg=default'"
+      elif [ -t 1 ] && [ "${TERM_PROGRAM:-}" != Apple_Terminal ]; then
+        printf '\e]111\a\e]110\a'; echo "terminal colors reset"
+      else echo "reset: use your terminal profile's own colors"; fi
+      return 0 ;;
+  esac
+  _cv_bgset "$1" || { printf 'unknown background: %q   (termbg lists them)\n' "$1"; return 1; }
+  CVIM_TERMBG=$1 _CV_BGMODE=$T_MODE
+  _cv_bg_send
+  case $? in
+    0) echo "background $T_BG, text $T_FG.   (no change? your terminal ignores color codes: set them in its profile)" ;;
+    1) echo "inside tmux, run:  tmux select-pane -P 'bg=$T_BG,fg=$T_FG'" ;;
+    2) echo "Terminal.app ignores color codes. Settings > Profiles > Text: background $T_BG, text $T_FG" ;;
+    *) echo "not a terminal; would use background $T_BG, text $T_FG" ;;
+  esac
+  _cv_bgwarn
   return 0
 }
 
@@ -123,6 +219,10 @@ PROMPT_DIRTRIM=3
 _cv_palette "$CVIM_THEME" || { CVIM_THEME=night; _cv_palette night; }
 export CVIM_THEME
 _cv_apply
+# CVIM_TERMBG=<preset or #rrggbb> above the source line applies it to every new shell
+if [ -n "${CVIM_TERMBG:-}" ]; then
+  if _cv_bgset "$CVIM_TERMBG"; then _CV_BGMODE=$T_MODE; _cv_bg_send; else CVIM_TERMBG=; fi
+fi
 # vim's :btt leaves a directory here; cd to it at the next prompt, once.
 _cv_btt() {
   local f=~/.cache/compliant-vim/cwd d
