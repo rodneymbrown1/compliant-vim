@@ -75,7 +75,7 @@ _cv_apply() {
   export LS_COLORS GREP_COLORS
   export LSCOLORS=GxfxcxdxCxegedabagacad               # BSD/macOS ls
   export GCC_COLORS='error=01;31:warning=01;35:note=01;36:caret=01;32:locus=01:quote=01'
-  : "${LESS:=-R}"; export LESS                          # -R lets less show colors
+  : "${LESS:=-FRX}"; export LESS                        # -R colors; -F quits if it fits one screen; -X no screen clear
 }
 
 # theme            list themes     |     theme warm      switch now (this shell,
