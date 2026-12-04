@@ -10,8 +10,11 @@
 "
 "  WHAT THIS FILE DOES (security reviewers: grep to confirm)
 "    - Runs these external programs, only on an explicit key/command, always
-"      with shellescape()d arguments:  find  grep  git  ctags  chmod
+"      with shellescape()d arguments:  find  grep  git  ctags  chmod  base64
 "      (grep -nE 'system\(|systemlist\(' tools.vim)
+"    - Copying (y, Space y, Space cb...) prints the text, base64-encoded, to your
+"      own terminal (/dev/tty) as an OSC 52 escape. Nothing leaves your session
+"      except through your terminal and only when you yank.
 "    - Creates files only under ~/.vim/undo and ~/.cache/compliant-vim (0700):
 "      undo history, pinned-file lists, tags. Delete them any time.
 "    - Changes key mappings and editing settings. Listed in :Keys.
@@ -27,6 +30,8 @@
 
 " ---- knobs -----------------------------------------------------------------
 let s:transparent  = 0      " 1 = no background color (terminal's own shows through)
+let s:yank_all     = 1      " 1 = every y also copies to the desktop clipboard (OSC 52)
+let s:mouse        = 1      " 1 = mouse works inside vim (selecting there skips line numbers)
 let s:block_cursor = 0      " 1 = block cursor in insert mode too
 let s:mark_slots   = 4      " pinned files, jump with the keys below
 let s:mark_keys    = ['<leader>1', '<leader>2', '<leader>3', '<leader>4']
@@ -170,12 +175,7 @@ nnoremap <silent> n :<C-u>call <SID>Next('n', v:count1)<CR>
 nnoremap <silent> N :<C-u>call <SID>Next('N', v:count1)<CR>
 " paste over a selection without losing what you yanked
 xnoremap <leader>p "_dP
-" yank to the system clipboard (plain y stays inside vim); falls back to
-" the unnamed register when this vim has no clipboard support
-let s:cb = has('clipboard') ? '"+' : '"'
-execute 'nnoremap <leader>y ' . s:cb . 'y'
-execute 'xnoremap <leader>y ' . s:cb . 'y'
-execute 'nnoremap <leader>Y ' . s:cb . 'Y'
+" yank to the system clipboard: see section 2b below
 " delete into the black hole register
 nnoremap <leader>d "_d
 xnoremap <leader>d "_d
@@ -192,6 +192,108 @@ nnoremap <silent> <leader>j :lprev<CR>zz
 nnoremap <silent> <leader>h :nohlsearch<CR>
 " substitute the word under the cursor across the file
 nnoremap <leader>s:%s/\<<C-r><C-w>\>/<C-r><C-w>/gI<Left><Left><Left>
+
+" ===========================================================================
+"  2b. CLIPBOARD  (copy out of vim to your desktop: over ssh, inside tmux)
+"     Uses OSC 52, a standard terminal escape code: vim prints the text
+"     (base64) to YOUR terminal, which puts it on its clipboard. Needs a
+"     terminal that allows it (iTerm2: Settings > General > Selection >
+"     "Applications in terminal may access clipboard") and, in tmux,
+"     `set -g set-clipboard on` (the tmux.conf here has it).
+"     y              yank, and also copy to the desktop clipboard (knob below)
+"     Space y / Y    always copy to the desktop clipboard
+"     Space cb       copy as a fenced code block headed  path:lines  (for AI tools)
+"     Space cp       copy  path:line       Space ca  copy the whole file
+"     :Copy {cmd}    copy the output of any Ex command, e.g. :Copy clist
+"     Space n        clean view: no numbers/tab marks (mouse-select in tmux)
+"     Mouse: drag inside vim selects text only (no line numbers), then y.
+" ===========================================================================
+let s:osc_max = 100000
+let s:force   = 0
+
+function! s:Osc52(text) abort
+  if a:text ==# '' | return | endif
+  if len(a:text) > s:osc_max
+    call s:Err('too big for the terminal clipboard (' . len(a:text) . ' bytes, limit ' . s:osc_max . ')')
+    return
+  endif
+  if !executable('base64') | call s:Err('base64 not found') | return | endif
+  let l:b = substitute(system('base64', a:text), '\n', '', 'g')
+  if v:shell_error | call s:Err('base64 failed') | return | endif
+  try
+    call writefile(["\e]52;c;" . l:b . "\x07"], get(g:, 'cvim_osc_tty', '/dev/tty'), 'b')
+  catch
+    call s:Err('cannot write to the terminal') | return
+  endtry
+  let @" = a:text
+  echo 'copied ' . len(a:text) . ' bytes to the clipboard'
+endfunction
+
+" the register text of a yank, as it would paste
+function! s:EventText() abort
+  return join(v:event.regcontents, "\n") . (v:event.regtype ==# 'V' ? "\n" : '')
+endfunction
+
+function! s:Force() abort
+  let s:force = 1
+  return ''
+endfunction
+
+if exists('##TextYankPost')
+  augroup cvim_clip
+    autocmd!
+    autocmd TextYankPost * if v:event.operator ==# 'y' && (s:yank_all || s:force)
+      \ && (v:event.regname ==# '' || v:event.regname =~# '["+*]')
+      \ | let s:force = 0 | call s:Osc52(s:EventText()) | endif
+  augroup END
+endif
+
+" Space y is "always copy", even with the knob off
+let s:cb = has('clipboard') ? '"+' : ''
+execute 'nnoremap <expr> <leader>y <SID>Force() . "' . s:cb . 'y"'
+execute 'xnoremap <expr> <leader>y <SID>Force() . "' . s:cb . 'y"'
+execute 'nnoremap <expr> <leader>Y <SID>Force() . "' . s:cb . 'Y"'
+
+function! s:Where() abort
+  return fnamemodify(expand('%'), ':.')
+endfunction
+
+" lines a:a..a:b as a fenced code block headed with file and line range
+function! s:CopyBlock(a, b) abort
+  let l:hdr = (expand('%') ==# '' ? '[No Name]' : s:Where()) . ':' . a:a . (a:b > a:a ? '-' . a:b : '')
+  call s:Osc52(l:hdr . "\n```" . &filetype . "\n" . join(getline(a:a, a:b), "\n") . "\n```\n")
+endfunction
+command! -range CopyBlock call s:CopyBlock(<line1>, <line2>)
+nnoremap <silent> <leader>cb :CopyBlock<CR>
+xnoremap <silent> <leader>cb :CopyBlock<CR>
+nnoremap <silent> <leader>cp :call <SID>Osc52(<SID>Where() . ':' . line('.'))<CR>
+nnoremap <silent> <leader>ca :call <SID>Osc52(join(getline(1, '$'), "\n") . "\n")<CR>
+
+" :Copy clist / :Copy ls / :Copy messages
+command! -nargs=1 -complete=command Copy call s:Osc52(substitute(execute(<q-args>), '^\n', '', ''))
+
+" clean view: the numbers, tab marks and sign column are what pollute a
+" terminal/tmux selection. Space n toggles them for this window.
+function! s:Clean() abort
+  if exists('w:cvim_clean')
+    let [&l:number, &l:relativenumber, &l:list, &l:colorcolumn] = w:cvim_clean
+    silent! let &l:signcolumn = w:cvim_sign
+    unlet w:cvim_clean w:cvim_sign
+  else
+    let w:cvim_clean = [&l:number, &l:relativenumber, &l:list, &l:colorcolumn]
+    let w:cvim_sign = exists('&signcolumn') ? &l:signcolumn : ''
+    setlocal nonumber norelativenumber nolist colorcolumn=
+    silent! setlocal signcolumn=no
+  endif
+endfunction
+nnoremap <silent> <leader>n :call <SID>Clean()<CR>
+
+" the mouse: a drag inside vim selects text only, with no line numbers.
+" ttymouse=sgr keeps clicks working past column 223 (needed in tmux).
+if s:mouse && has('mouse')
+  set mouse=a
+  silent! set ttymouse=sgr
+endif
 
 function! s:Chmod() abort
   let l:f = expand('%:p')
@@ -792,7 +894,10 @@ function! s:Keys() abort
     \ '',
     \ 'EDITING     J/K (visual)   move selected lines     J  join, cursor stays',
     \ '           Ctrl-d/u, n/N  keep cursor centered     Space p (visual) paste, keep register',
-    \ '           Space y/Y      yank to system clipboard Space d  delete to black hole',
+    \ '           y, Space y/Y   copy to the desktop clipboard (OSC 52, works over ssh+tmux)',
+    \ '           Space cb       copy as code block + path:lines  Space cp path:line  Space ca file',
+    \ '           :Copy {cmd}    copy any Ex output (:Copy clist) Space n  clean view for selecting',
+    \ '           Space d        delete to black hole',
     \ '           Space s        replace word in file     Space x  chmod +x this file',
     \ '           / ? :s         matches stay lit; Space h clears them',
     \ '           Ctrl-c         = Esc in insert          Q        disabled',

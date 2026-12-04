@@ -12,13 +12,16 @@
 #
 #  WHAT THIS FILE DOES NOT DO   (security reviewers: grep to confirm)
 #    - NO network, NO eval, NO sourcing, NO sudo, NO background processes.
-#    - NO new commands except `theme` and `termbg`; NO functions that run other programs.
+#    - NO new commands except `theme`, `termbg` and `clip` (clip runs cat, base64, tr).
 #    - NO changes to PATH, history, key bindings, shell options, tmux or files.
 #    - Only aliases: color flags on ls and grep.
 #    - `termbg` sends two standard "set colors" escape codes (OSC 10 and 11) to
 #      this terminal window, and only ever a validated #rrggbb value.
 #
+#    - `clip` copies stdin/files to your desktop clipboard (OSC 52 to this terminal).
+#
 #  Type  theme  to see/switch themes.   Type  termbg  to change the background.
+#  Try:  grep -rn foo . | clip
 ################################################################################
 
 [[ $- == *i* ]] || return 0      # interactive shells only
@@ -182,6 +185,18 @@ termbg() {
   esac
   _cv_bgwarn
   return 0
+}
+
+# ---------------------------------------------------------- clipboard (clip)
+# grep -rn foo . | clip      or      clip file.txt
+# Sends the text to your terminal's clipboard with OSC 52 (works over ssh and
+# inside tmux with `set-clipboard on`). Nothing else is touched.
+clip() {
+  local b
+  b=$(cat -- "$@" | base64 | tr -d '\n') || return 1
+  [ -n "$b" ] || return 0
+  if [ "${#b}" -gt 130000 ]; then echo "clip: too big for the terminal clipboard (~100 KB max)" >&2; return 1; fi
+  printf '\033]52;c;%s\a' "$b" > /dev/tty && echo "clip: copied" >&2
 }
 
 # ---------------------------------------------------------------- the prompt

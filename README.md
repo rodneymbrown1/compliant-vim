@@ -46,11 +46,29 @@ Expected hits: only banner comments, tmux reloading its own config, and three
 * **Files created:** `~/.vim/swap/` (mode 0700), `~/.cache/compliant-vim/`
   (mode 0700, only after first use of `ff`/`ft`/`mk`). Both can be deleted any time.
 * **Hardening that Vim and tmux get by default here:** `nomodeline`, `noexrc`,
-  `secure`; yanked text is never written to `~/.viminfo`; tmux clipboard
-  escape codes are off.
+  `secure`; yanked text is never written to `~/.viminfo`. Copying to the desktop
+  uses OSC 52 (write-only; programs cannot read your clipboard); set
+  `set-clipboard off` in `tmux.conf` to keep copies inside tmux.
 * The shell prompt reads `.git/HEAD` directly (no `git` process) and
   whitelists the branch name, because a branch named `$(cmd)` would otherwise
   be executed by the prompt. Tested.
+
+## Copy and paste (desktop clipboard)
+
+Vim, the shell and tmux all copy with **OSC 52**, a terminal escape code that
+sets your laptop's clipboard, so it works over ssh and inside tmux with no
+`xclip`/X server. It needs a terminal that allows it (iTerm2: Settings >
+General > Selection > "Applications in terminal may access clipboard") and
+`set -g set-clipboard on` in tmux (set in `tmux.conf`; tmux 2.7+).
+
+| Where | How |
+|---|---|
+| Vim | `y` copies. Drag with the mouse inside Vim (selects text only, no line numbers), then `y`. `Space cb` copies a code block with `path:lines`. `Space n` hides numbers for terminal selection |
+| Shell | `grep -rn foo . \| clip`, `clip file` |
+| tmux copy mode | `prefix [`, `V` selects a line, `{` `}` jump by paragraph, `y` copies |
+| Paste | your terminal's normal paste (Cmd-V, Ctrl-Shift-V) |
+
+The limit is about 100 KB per copy. `mouse=a` is on in Vim (knob `s:mouse`).
 
 ## Themes
 
@@ -102,7 +120,7 @@ pure-black `hc` theme is made for a black background, so use `termbg reset` with
 It sends two standard color escape codes (OSC 10/11) and only ever a validated
 `#rrggbb`. It works in iTerm2, Ghostty, kitty, WezTerm, Alacritty, gnome-terminal
 and most xterm-likes. **Terminal.app ignores them**, and inside **tmux** they are
-blocked by design (`allow-passthrough off`); in both cases `termbg` prints the exact
+not forwarded (tmux 2.7 has no passthrough for them); in both cases `termbg` prints the exact
 profile setting or `tmux select-pane -P` command to use instead. The color is a
 property of your local window, so it stays after you `ssh` out; run
 `printf '\e]111\a\e]110\a'` locally (or open a new tab) to clear it.
@@ -226,7 +244,12 @@ runs at startup except settings and mapping definitions.
 | `Ctrl-d` / `Ctrl-u` | normal | half-page down / up, then center the cursor line |
 | `n` / `N` | normal | next / previous search match, centered, folds opened |
 | `Space p` | visual | replace the selection with the unnamed register without overwriting that register |
-| `Space y`, `Space Y` | normal, visual | yank to the system clipboard (`"+`); if this Vim has no clipboard support, yank to the unnamed register |
+| `y` | normal, visual | yank, and also copy to the desktop clipboard (OSC 52; knob `s:yank_all`) |
+| `Space y`, `Space Y` | normal, visual | always copy to the desktop clipboard, even with the knob off |
+| `Space cb` | normal, visual | copy line/selection as a fenced code block headed `path:lines` (paste into AI tools) |
+| `Space cp`, `Space ca` | normal | copy `path:line` / the whole file |
+| `:Copy {cmd}` | ex | copy any Ex output, e.g. `:Copy clist` |
+| `Space n` | normal | clean view: hides numbers, tab marks, sign column for selecting |
 | `Space d` | normal, visual | delete into the black-hole register (nothing is saved to any register) |
 | `Ctrl-c` | insert | same as Esc |
 | `Q` | normal | does nothing (Ex mode is disabled) |
