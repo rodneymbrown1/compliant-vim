@@ -77,7 +77,32 @@ let mapleader = ' '
 set hidden nowrap
 set tabstop=4 softtabstop=4 shiftwidth=4 expandtab smartindent
 set nobackup nowritebackup noswapfile
-set incsearch nohlsearch
+" Vim older than 9.0.1121 (e.g. RHEL 8) has no CurSearch group to mark the
+" current match, so n / N mark it themselves. (incsearch / hlsearch and the
+" :s preview live in vimrc, so they work without this file.)
+
+function! s:CurMatchClear() abort
+  if get(w:, 'cv_cur', -1) > 0 | silent! call matchdelete(w:cv_cur) | endif
+  let w:cv_cur = -1
+endfunction
+
+function! s:Next(key, count)
+  try
+    execute 'normal! ' . a:count . a:key . 'zzzv'
+  catch
+    echohl ErrorMsg | echo substitute(v:exception, '^Vim\((\a*)\)\=:', '', '') | echohl None
+    return
+  endtry
+  if !has('extra_search') || has('patch-9.0.1121') | return | endif
+  call s:CurMatchClear()
+  silent! let w:cv_cur = matchadd('IncSearch', (&ignorecase ? '\c' : '') . '\%#\%(' . @/ . '\)', 101)
+  let w:cv_pos = getpos('.')
+  augroup cvim_curmatch
+    autocmd!
+    autocmd CursorMoved,InsertEnter * if getpos('.') != get(w:, 'cv_pos', []) | call s:CurMatchClear() | autocmd! cvim_curmatch | endif
+  augroup END
+endfunction
+
 set scrolloff=8 updatetime=50
 set isfname+=@-@
 set backspace=indent,eol,start wildmenu
@@ -141,8 +166,8 @@ nnoremap J mzJ`z
 " half-page jumps and search hits keep the cursor centered
 nnoremap <C-d> <C-d>zz
 nnoremap <C-u> <C-u>zz
-nnoremap n nzzzv
-nnoremap N Nzzzv
+nnoremap <silent> n :<C-u>call <SID>Next('n', v:count1)<CR>
+nnoremap <silent> N :<C-u>call <SID>Next('N', v:count1)<CR>
 " paste over a selection without losing what you yanked
 xnoremap <leader>p "_dP
 " yank to the system clipboard (plain y stays inside vim); falls back to
@@ -163,8 +188,10 @@ nnoremap <silent> <C-k> :cnext<CR>zz
 nnoremap <silent> <C-j> :cprev<CR>zz
 nnoremap <silent> <leader>k :lnext<CR>zz
 nnoremap <silent> <leader>j :lprev<CR>zz
+" clear search highlights (they otherwise stay until you search again)
+nnoremap <silent> <leader>h :nohlsearch<CR>
 " substitute the word under the cursor across the file
-nnoremap <leader>s :%s/\<<C-r><C-w>\>/<C-r><C-w>/gI<Left><Left><Left>
+nnoremap <leader>s:%s/\<<C-r><C-w>\>/<C-r><C-w>/gI<Left><Left><Left>
 
 function! s:Chmod() abort
   let l:f = expand('%:p')
@@ -178,7 +205,9 @@ nnoremap <silent> <leader>x :call <SID>Chmod()<CR>
 
 " ===========================================================================
 "  3. FUZZY PICKER  (replaces telescope: git files, all files, grep)
-"     Ctrl-p git files | Space pf all files | Space ps grep prompt -> quickfix
+"     Ctrl-p / Space ff git files (fast) | Space fa / Space pf all files
+"     | Space ps grep prompt -> quickfix. In netrw the pickers search the
+"     directory netrw is showing, not just the cwd.
 "     In the picker: type to filter, Ctrl-n/Ctrl-p or Down/Up move, Enter opens,
 "     Esc cancels. Vim 8.0 has no matchfuzzy(), so matching is done here.
 " ===========================================================================
@@ -188,10 +217,15 @@ function! s:Fresh(key) abort
   return has_key(s:cache, a:key) && localtime() - s:cache[a:key].t < 30
 endfunction
 
-function! s:FindFiles() abort
-  let l:key = 'find|' . getcwd()
+" where to search: the directory netrw is showing, else the cwd
+function! s:Root() abort
+  return &filetype ==# 'netrw' ? get(b:, 'netrw_curdir', getcwd()) : getcwd()
+endfunction
+
+function! s:FindFiles(root) abort
+  let l:key = 'find|' . a:root
   if !s:Fresh(l:key)
-    let l:cmd = 'find . -type f'
+    let l:cmd = 'cd ' . shellescape(a:root) . ' && find . -type f'
     for l:s in s:find_skip
       let l:cmd .= ' -not -path ' . shellescape('*/' . l:s . '/*')
     endfor
@@ -201,11 +235,11 @@ function! s:FindFiles() abort
   return s:cache[l:key].l
 endfunction
 
-function! s:GitFiles() abort
-  let l:key = 'git|' . getcwd()
+function! s:GitFiles(root) abort
+  let l:key = 'git|' . a:root
   if !s:Fresh(l:key)
-    let l:out = systemlist('git ls-files -co --exclude-standard 2>/dev/null')
-    if v:shell_error | return s:FindFiles() | endif
+    let l:out = systemlist('cd ' . shellescape(a:root) . ' && git ls-files -co --exclude-standard 2>/dev/null')
+    if v:shell_error | return s:FindFiles(a:root) | endif
     let s:cache[l:key] = {'t': localtime(), 'l': l:out}
   endif
   return s:cache[l:key].l
@@ -241,7 +275,7 @@ function! s:Filter(items, q) abort
   return map(l:pairs[:199], 'v:val[1]')
 endfunction
 
-function! s:Fuzzy(items, title) abort
+function! s:Fuzzy(items, title, root) abort
   if empty(a:items) | call s:Err('nothing to pick from') | return | endif
   let l:back = win_getid()
   botright 12new
@@ -289,7 +323,7 @@ function! s:Fuzzy(items, title) abort
     call win_gotoid(l:back)
     redraw | echo ''
   endtry
-  if l:pick !=# '' | execute 'edit ' . fnameescape(l:pick) | endif
+  if l:pick !=# '' | execute 'edit ' . fnameescape(a:root ==# getcwd() ? l:pick : a:root . '/' . l:pick) | endif
 endfunction
 
 function! s:Grep(term) abort
@@ -304,11 +338,14 @@ function! s:Grep(term) abort
   copen
 endfunction
 
-command! Ff call s:Fuzzy(s:FindFiles(), 'files')
-command! Gf call s:Fuzzy(s:GitFiles(), 'git files')
+command! Ff call s:Fuzzy(s:FindFiles(s:Root()), 'all files', s:Root())
+command! Gf call s:Fuzzy(s:GitFiles(s:Root()), 'git files', s:Root())
 command! -nargs=? Gr call s:Grep(<q-args> !=# '' ? <q-args> : input('grep> '))
 nnoremap <silent> <C-p>      :Gf<CR>
 nnoremap <silent> <leader>pf :Ff<CR>
+" Space-based, so it works in any terminal (Ctrl-p can be eaten by VS Code)
+nnoremap <silent> <leader>ff :Gf<CR>
+nnoremap <silent> <leader>fa :Ff<CR>
 nnoremap <silent> <leader>ps :Gr<CR>
 
 " ===========================================================================
@@ -734,7 +771,8 @@ function! s:Keys() abort
     \ '',
     \ 'FILES      Space pv       file explorer (netrw)',
     \ '           :btt           suspend vim, shell cds to netrw dir (fg returns)',
-    \ '           Ctrl-p         fuzzy: git files        Space pf  fuzzy: all files',
+    \ '           Space ff       fuzzy: git files (Ctrl-p too)   Space fa  fuzzy: all files (Space pf too)',
+    \ '                          in netrw these search the directory netrw is showing',
     \ '           Space ps       grep prompt -> quickfix (Ctrl-k/Ctrl-j next/prev, Space k/j for loclist)',
     \ '           :Ff :Gf :Gr    same, as commands',
     \ '           in picker      type, Ctrl-n/p or Up/Down, Enter open, Esc cancel',
@@ -756,6 +794,7 @@ function! s:Keys() abort
     \ '           Ctrl-d/u, n/N  keep cursor centered     Space p (visual) paste, keep register',
     \ '           Space y/Y      yank to system clipboard Space d  delete to black hole',
     \ '           Space s        replace word in file     Space x  chmod +x this file',
+    \ '           / ? :s         matches stay lit; Space h clears them',
     \ '           Ctrl-c         = Esc in insert          Q        disabled',
     \ '           Space R        re-source this file',
     \ ], '')

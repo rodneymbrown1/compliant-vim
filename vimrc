@@ -22,6 +22,51 @@ let s:colorcolumn   = 100       " 0 = no guide line
 
 " ---- display only ---------------------------------------------------------
 syntax on
+
+" Search display. Any ~/.vimrc stops Vim from loading its built-in defaults.vim
+" (which is what turned these on with no vimrc), so they are set here.
+" Matches highlight as you type in / ? and :s, and stay lit after Enter.
+" :noh clears them.
+if has('extra_search') | set incsearch hlsearch | endif
+
+" Vim older than 8.1.0271 (RHEL 8 ships 8.0.1763) does not preview  :s/old/new
+" while it is typed. Emulate it: highlight the pattern as it is typed, put the
+" previous search back if the command is aborted.
+if has('extra_search') && exists('##CmdlineChanged') && !has('patch-8.1.0271')
+  let s:pre_saved = []
+  function! s:SubPreviewEnd(restore) abort
+    if empty(s:pre_saved) | return | endif
+    if a:restore
+      let @/ = s:pre_saved[0]
+      let v:hlsearch = s:pre_saved[1]
+      redraw
+    endif
+    let s:pre_saved = []
+  endfunction
+  function! s:SubPreview() abort
+    if getcmdtype() ==# ':'
+      let l:m = matchlist(getcmdline(), '^\s*[%.$0-9,;''<>+-]*\%(s\|g\|v\)!\=\([/#@]\)\(\%(\\.\|\%(\1\)\@!.\)*\)')
+      if !empty(l:m) && l:m[2] !=# ''
+        try
+          call matchstr('', l:m[2])
+        catch
+          return
+        endtry
+        if empty(s:pre_saved) | let s:pre_saved = [@/, v:hlsearch] | endif
+        let @/ = l:m[2]
+        redraw
+        return
+      endif
+    endif
+    call s:SubPreviewEnd(1)
+  endfunction
+  " v:event.abort is missing on some builds; an aborted line is empty on leave
+  augroup cvim_subpreview
+    autocmd!
+    autocmd CmdlineChanged : call s:SubPreview()
+    autocmd CmdlineLeave   : call s:SubPreviewEnd(get(v:event, 'abort', getcmdline() ==# ''))
+  augroup END
+endif
 set number relativenumber cursorline
 set laststatus=2
 set list listchars=tab:>-,nbsp:+   " tabs show as >--- ; spots mixed indent

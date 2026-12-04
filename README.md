@@ -198,7 +198,7 @@ runs at startup except settings and mapping definitions.
 | Buffers | `hidden` on, so you can switch buffers with unsaved changes |
 | Backups and swap | `nobackup`, `nowritebackup`, `noswapfile` |
 | Undo | `undofile` on, stored in `~/.vim/undo` (created 0700), so undo history survives closing Vim |
-| Search | `incsearch` on, `nohlsearch` |
+| Search | `incsearch` and `hlsearch` on: matches highlight as you type in `/`, `?` and `:s/old/new`, and every match stays highlighted after Enter. `Space h` (or `:noh`) clears them. Set in `vimrc`, not `tools.vim`: any `~/.vimrc` stops Vim from loading its built-in defaults, which is what turned them on with no vimrc. Vim older than 8.1.0271 (RHEL 8's 8.0.1763) cannot preview `:s` natively, so `vimrc` emulates it; with `tools.vim`, Vim older than 9.0.1121 also marks the current match after `n` / `N` |
 | Scrolling | `scrolloff=8`: the cursor stays at least 8 lines from the top/bottom edge |
 | `updatetime` | 50 ms |
 | Sign column | always shown |
@@ -244,8 +244,8 @@ Finds files by typing letters that appear in the path in order (`rdme` matches
 
 | Keys / command | Action |
 |---|---|
-| `Ctrl-p`, `:Gf` | pick from `git ls-files` (tracked plus untracked-not-ignored); outside a repo, behaves like `:Ff` |
-| `Space pf`, `:Ff` | pick from all files under the current directory (`find`, skipping `s:find_skip`, max 100,000 files) |
+| `Space ff`, `Ctrl-p`, `:Gf` | pick from `git ls-files` (tracked plus untracked-not-ignored); outside a repo, behaves like `:Ff`. In netrw, both pickers search the directory netrw is showing. Use `Space ff` where Ctrl-p is taken (e.g. VS Code terminal) |
+| `Space fa`, `Space pf`, `:Ff` | pick from all files under the current directory (`find`, skipping `s:find_skip`, max 100,000 files) |
 | `Space ps`, `:Gr [text]` | prompt for text, run `grep -rnI` from the current directory, put matches in the quickfix list and open it (max 5,000 lines) |
 
 In the picker: type to filter; Backspace deletes a character; `Ctrl-u` clears the
