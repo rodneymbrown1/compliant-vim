@@ -22,10 +22,11 @@ Needs a 256-color terminal (`echo $TERM` should say `xterm-256color` or similar)
 
 ## `:btt` (back to terminal)
 
-In netrw, `:btt` suspends vim and your shell `cd`s to the directory you were browsing. Type `fg` to return to the same vim. Bash gets the hook from `bashrc.sh`. For zsh, add this to `~/.zshrc`:
+In netrw, `:btt` suspends vim and your shell `cd`s to the directory you were browsing. Type `btv` (back to vim, an alias for `fg`) to return to the same vim. Bash gets the hook from `bashrc.sh`. For zsh, add this to `~/.zshrc`:
 
     _cv_btt() { local f=~/.cache/compliant-vim/cwd; [[ -f $f ]] || return; local d=$(<$f); rm -f $f; [[ -d $d ]] && cd $d }
     precmd_functions+=(_cv_btt)
+    alias btv=fg
 
 ## For the security reviewer
 
@@ -205,6 +206,70 @@ See `ROADMAP.md` for what was built and what was left out. Note: the sections
 above this one describe features (`ff`, `ft`, `mk`, `Space b/o`) that are no
 longer in the trimmed files.
 
+## Optional: `vim/lsp.vim` (language servers)
+
+A third, separate file: a Language Server Protocol client written from scratch
+in Vimscript, modeled on `yegappan/lsp` and `vim-lsp` (no code from either).
+Go to definition / declaration / type / implementation, references, hover,
+signature help, completion, rename, code actions, format, outline, symbol
+search, and diagnostics (signs, underline, message on the cursor line).
+
+    ./install.sh --lsp          # appends vim/lsp.vim to ~/.vimrc after vimrc + tools.vim
+
+It needs a language server **already installed** (`clangd`, `pyright-langserver`
+or `pylsp`, `gopls`, `rust-analyzer`, `typescript-language-server`,
+`bash-language-server`, `lua-language-server`). It installs nothing. Open a
+source file and type `:LspStart`; `:LspKeys` has the cheat sheet. In a buffer
+with a server, `gd gD gy gi gr K [d ]d Space vrn Space vca Space vf Space vo
+Space vws` talk to the server; elsewhere `gd`/`gr`/`Space vrn` stay the ctags
+versions from `tools.vim`.
+
+**Completion works like VS Code.** In a buffer with a server the menu opens by
+itself while you type a word (or after `.` and the server's other trigger
+characters), never in a comment. The first entry is highlighted and **Tab accepts
+it**. Typing narrows the list case-blind and fuzzy (`gsl` finds `getStringLength`).
+Nothing touches your text until you accept, so to get past a menu that is in the
+way, just keep going: **Space, Backspace, Ctrl-e or Esc dismiss it**, and with no
+menu open Tab is a plain Tab (it also stays a plain Tab when the highlighted entry
+is already exactly what you typed). `Down`/`Up` or `Ctrl-n`/`Ctrl-p` move through
+the entries; Enter is always a newline unless you moved onto an entry first.
+`Ctrl-Space` opens the menu by hand. Tab and Enter are mapped only in buffers with
+a server attached, and `completeopt`/`pumheight` are changed only while you are in
+insert mode there.
+
+**What changes for the security reviewer.** This is the one file that starts a
+long-running process, so it is off until you ask:
+
+* Nothing starts until `:LspStart` (or you set `g:cvim_lsp_autostart = 1`). The
+  server is run from a list, no shell: `grep -nE 'job_start|ch_sendraw' vim/lsp.vim`.
+* The server receives the text of the files you open. Check what *your server*
+  does; Vim itself makes no network connection.
+* Edits the server sends (rename, code action, format) are applied to buffers
+  only; other files are not written until you `:wa`. Servers cannot make Vim run
+  anything: requests it does not know are answered "not supported".
+* `:LspDebug` logs the traffic to `~/.cache/compliant-vim/lsp.log` (0600) and
+  contains your source. Off by default.
+
+Add or reorder servers before the block in `~/.vimrc`:
+
+    let g:cvim_lsp_servers = [{'name': 'ccls', 'cmd': ['ccls'], 'ft': ['c', 'cpp'], 'root': ['.ccls', '.git']}]
+
+Other knobs: `g:cvim_lsp_autostart`, `_maps`, `_debounce`, `_diag_signs`,
+`_diag_under`, `_diag_echo`, `_autocomplete` (0 = no automatic menu, `Ctrl-Space`
+only), `_signature`, and for completion `_tab` (0 = leave Tab alone),
+`_enter_accepts` (1 = Enter accepts like Tab), `_complete_min` (letters before the
+menu opens, default 1), `_complete_delay` (ms, default 20), `_complete_max`,
+`_pumheight` (rows, default 12), `_complete_docs` (1 = documentation popup beside
+the menu, Vim 8.1.1882+).
+
+Limits: needs Vim 8.0 with `+job +channel +timers`. Popups (hover/signature) and
+underlined diagnostics need Vim 8.1+; older Vim uses a small split and signs
+only. Completion has no snippet expansion (entries are inserted as plain text), auto-import edits are ignored, and
+create/rename/delete-file edits from a server are skipped. **Tested on Vim 9.1
+only**, against a scripted fake server and the real `clangd`; the 8.0 paths
+(split instead of popup, `showmode` toggling) were exercised by forcing them on
+9.1, not on a real 8.0.
+
 ## tools.vim reference
 
 `<leader>` is Space. Everything below is defined in `tools.vim`; nothing in it
@@ -223,7 +288,7 @@ runs at startup except settings and mapping definitions.
 | Scrolling | `scrolloff=8`: the cursor stays at least 8 lines from the top/bottom edge |
 | `updatetime` | 50 ms |
 | Sign column | always shown |
-| Completion | `completeopt=menu,menuone,noselect`, `complete=.,w,b,u,t,i` |
+| Completion | `completeopt=menu,menuone,noselect`, `complete=.,w,b,u,t,i` (in a buffer with a language server, `vim/lsp.vim` swaps in `menu,menuone,noinsert` and `pumheight=12` while you are in insert mode) |
 | `isfname` | adds `@` and `-` so `gf` works on more paths |
 | Leader | Space |
 
@@ -349,7 +414,7 @@ This is regex-based highlighting. It does not parse code and has no syntax tree.
 | `Ctrl-t` | Vim built-in: jump back after `gd` |
 | insert: `Ctrl-n` / `Ctrl-p` | Vim built-in: next / previous completion candidate |
 | insert: `Ctrl-y` | Vim built-in: accept the highlighted candidate |
-| insert: `Ctrl-Space` | start completion: omni completion if the filetype has it, else keyword completion |
+| insert: `Ctrl-Space` | start completion: omni completion if the filetype has it, else keyword completion (with a language server attached: ask the server) |
 
 ### Other commands
 

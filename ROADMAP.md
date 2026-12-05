@@ -22,7 +22,7 @@ keeps its "colors only" banner; its only change is a one-line theme hook.
 | M5 syntax | Done (scoped) | Theme hook separates groups, `foo(` colored in code files, `:SynInfo`. No AST, by design |
 | M6 git | Done | Status buffer, `:Gdiff :Gblame :Glog`. `:Glog` opens a scratch buffer, not quickfix |
 | M7 tags/completion | Done | `:Tags` needs universal/exuberant ctags; the macOS BSD `ctags` is detected and refused. `gd` falls back to Vim's own `gd` |
-| M8 LSP client | Not started | Would break the "no background processes" rule; separate file if ever |
+| M8 LSP client | Done | `vim/lsp.vim`, a separate optional file (`./install.sh --lsp`). Written from scratch to the yegappan/lsp + vim-lsp feature set; starts a process only on `:LspStart`. Completion is VS Code style: menu opens as you type, first entry highlighted, Tab accepts (plain Tab when no menu), Space/Backspace/Esc dismiss, fuzzy case-blind filtering done client-side, Enter stays a newline. Checked against a fake server (driven through tmux) and the real `clangd` on Vim 9.1; not on 8.0 |
 | M9 tmux sessions | Not started | `bashrc.sh` and `tmux.conf` promise "colors only"; needs your call on relaxing that |
 
 Tested headless on Vim 9.1 (macOS). **Not tested on a real Vim 8.0 binary**; the code
@@ -43,8 +43,8 @@ but `:cfdo` (used by rename) should be confirmed on 8.0.
 | 8 | **harpoon** | Pin up to N files, jump with `C-h/t/n/s`, quick menu | Pinned-file list: `<leader>a`, `C-e` menu, 4 jump keys (M4) | Yes |
 | 9 | **undotree** | Visualize undo branches | Use built-in `:undolist` + `g-`/`g+` + `:earlier`/`:later`; build a small tree viewer buffer (M4) | Yes |
 | 10 | **vim-fugitive** (`:Git`) | Git status/commit/diff in editor | `<leader>gs` status buffer with stage/unstage/commit/diff via `system('git …')` (M6) | Yes (needs `git`) |
-| 11 | **lsp-zero + nvim-lspconfig + Mason + nvim-cmp** (tsserver, eslint, lua-ls, rust-analyzer) | Language servers, completion, go-to-def, rename, diagnostics, auto-install | **Not replicable offline in full.** Substitute: `ctags`, built-in `omnifunc`/`complete`, `:vimgrep` references, `gd`-style jumps (M7). Optional: speak LSP over `job_start` if a server is already installed (M8) | Partial |
-| 12 | **nvim-cmp keymaps** (`C-p`/`C-n`, `C-y`, `C-Space`) | Completion menu keys | Built-in `ins-completion` with matching keys | Yes |
+| 11 | **lsp-zero + nvim-lspconfig + Mason + nvim-cmp** (tsserver, eslint, lua-ls, rust-analyzer) | Language servers, completion, go-to-def, rename, diagnostics, auto-install | **Not replicable offline in full.** Substitute: `ctags`, built-in `omnifunc`/`complete`, `:vimgrep` references, `gd`-style jumps (M7). Done as M8: `vim/lsp.vim` speaks LSP over `job_start` to a server that is already installed | Partial |
+| 12 | **nvim-cmp keymaps** (`C-p`/`C-n`, `C-y`, `C-Space`) | Completion menu keys | Built-in `ins-completion` with matching keys; with `vim/lsp.vim` also an automatic menu where Tab accepts | Yes |
 | 13 | **Mason** | Server installer | **Dropped** (network/package manager) | No |
 | 14 | `set` block (relnum, 4-space, no wrap, undofile, incsearch, scrolloff, etc.) | Editor defaults | Straight port (M1) | Yes |
 | 15 | Fat cursor (`guicursor=""`) | Block cursor in insert | Terminal cursor-shape escapes, opt-in (M1) | Yes |
@@ -180,6 +180,7 @@ Only if a language server binary is **already installed on the target machine**
   an explicit `:LspStart` command, in a separate clearly-labeled section, and document the new
   exception in the README banner.
 - ~400+ lines; likely better as an optional second file (`lsp.vim`) than part of the main paste.
+- **Shipped.** Not done: snippet expansion, auto-import (`additionalTextEdits`), accept-on-commit-character, and a real Vim 8.0 test run.
 
 ### M9: tmux / shell parity
 - `sess` function in `bashrc.sh`: list directories under a configurable root list, pick one
@@ -201,7 +202,7 @@ Only if a language server binary is **already installed on the target machine**
 | 6 | M5 syntax/theme coverage | 100 | Low-medium (theme work × 5) |
 | 7 | M7 tags/completion | 100 | Low |
 | 8 | M9 tmux sessions | 40 | Low |
-| 9 | M8 LSP client | 400+ | High, optional, separate file |
+| 9 | M8 LSP client | ~1800 (`vim/lsp.vim`) | High, optional, separate file |
 
 Total for M1–M7 + M9 ≈ 600 lines, which would take `vimrc` from ~250 to ~850 lines.
 That's past the README's "paste in two minutes" ethos. Recommend splitting once it
