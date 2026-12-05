@@ -100,6 +100,7 @@ its own background and is untouched.
 | `termbg butter` | soft light colors for bright rooms or glare sensitivity: `cloud` `butter` `mint` `sky` `peach` `lavender`. Use with `theme paper` |
 | `termbg '#1a2b3c'` | any color; black or white text is chosen for you |
 | `termbg reset` | back to your profile's colors |
+| `termbg -a NAME` | in tmux: the whole terminal window instead of just this pane |
 | permanent | `CVIM_TERMBG=softgray` above the `source` line |
 
 Readability (WCAG contrast; 4.5:1 is the usual floor, 7:1 is AAA):
@@ -121,8 +122,9 @@ It sends two standard color escape codes (OSC 10/11) and only ever a validated
 `#rrggbb`. It works in iTerm2, Ghostty, kitty, WezTerm, Alacritty, gnome-terminal
 and most xterm-likes. **Terminal.app ignores them**; there `termbg` prints the exact
 profile setting to use instead. Inside **tmux** they are wrapped in tmux's
-passthrough envelope, so they work, and they recolor the whole terminal window,
-not just one pane. The color is a
+passthrough envelope, so `termbg -a NAME` recolors the whole terminal window;
+plain `termbg NAME` there recolors only the current pane (`tmux select-pane -P`).
+`termbg reset` / `termbg -a reset` undo each. The color is a
 property of your local window, so it stays after you `ssh` out; run
 `printf '\e]111\a\e]110\a'` locally (or open a new tab) to clear it.
 

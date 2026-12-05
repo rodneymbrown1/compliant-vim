@@ -12,7 +12,8 @@
 #
 #  WHAT THIS FILE DOES NOT DO   (security reviewers: grep to confirm)
 #    - NO network, NO eval, NO sourcing, NO sudo, NO background processes.
-#    - NO new commands except `theme`, `termbg` and `clip` (clip runs cat, base64, tr).
+#    - NO new commands except `theme`, `termbg` and `clip` (clip runs cat, base64, tr;
+#      termbg inside tmux runs `tmux select-pane -P` on its own pane).
 #    - NO changes to PATH, history, key bindings, shell options, tmux or files.
 #    - Only aliases: color flags on ls and grep.
 #    - `termbg` sends two standard "set colors" escape codes (OSC 10 and 11) to
@@ -148,10 +149,18 @@ _cv_osc() {
   done
 }
 
-# send the colors. returns 0 sent, 2 Terminal.app, 3 not a terminal
+# send the colors. $1 = all: the whole terminal window (inside tmux, via
+# passthrough). Otherwise inside tmux only THIS pane changes.
+# returns 0 sent, 2 Terminal.app, 3 not a terminal
 _cv_bg_send() {
+  if [ -n "${TMUX:-}" ] && [ "${1:-}" != all ]; then
+    tmux select-pane -P "bg=$T_BG,fg=$T_FG" 2>/dev/null && return 0
+    return 3
+  fi
   [ "${TERM_PROGRAM:-}" = Apple_Terminal ] && return 2
   [ -t 1 ] || return 3
+  # a pane's own color would hide the window color, so clear this pane's
+  [ -n "${TMUX:-}" ] && tmux select-pane -P 'bg=default,fg=default' 2>/dev/null
   _cv_osc "11;$T_BG" "10;$T_FG"
 }
 
@@ -168,25 +177,30 @@ _cv_bgwarn() {
 }
 
 termbg() {
+  local all=; [ "${1:-}" = -a ] && { all=all; shift; }
   case ${1:-} in
     ''|list)
       echo "dark  (night warm frost):  softgray gray | ocean plum forest berry sunset"
       echo "light (theme paper)     :  cloud butter mint sky peach lavender"
       echo "usage : termbg NAME   |   termbg '#rrggbb'   |   termbg reset      current: ${CVIM_TERMBG:-none}"
+      echo "tmux  : changes this pane only.  termbg -a NAME  changes the whole terminal window"
       echo "permanent: put  CVIM_TERMBG=softgray  above the source line"
       return 0 ;;
     reset|off)
       CVIM_TERMBG= _CV_BGMODE=
-      if [ -t 1 ] && [ "${TERM_PROGRAM:-}" != Apple_Terminal ]; then
+      if [ -n "${TMUX:-}" ] && [ -z "$all" ]; then
+        tmux select-pane -P 'bg=default,fg=default' 2>/dev/null; echo "pane colors reset  (termbg -a reset: whole window)"
+      elif [ -t 1 ] && [ "${TERM_PROGRAM:-}" != Apple_Terminal ]; then
+        [ -n "${TMUX:-}" ] && tmux select-pane -P 'bg=default,fg=default' 2>/dev/null
         _cv_osc 111 110; echo "terminal colors reset"
       else echo "reset: use your terminal profile's own colors"; fi
       return 0 ;;
   esac
   _cv_bgset "$1" || { printf 'unknown background: %q   (termbg lists them)\n' "$1"; return 1; }
   CVIM_TERMBG=$1 _CV_BGMODE=$T_MODE
-  _cv_bg_send
+  _cv_bg_send $all
   case $? in
-    0) echo "background $T_BG, text $T_FG.   (no change? your terminal ignores color codes: set them in its profile)" ;;
+    0) echo "background $T_BG, text $T_FG${TMUX:+ ($([ -n "$all" ] && echo 'whole window' || echo 'this pane; -a for the whole window'))}.   (no change? your terminal ignores color codes: set them in its profile)" ;;
     2) echo "Terminal.app ignores color codes. Settings > Profiles > Text: background $T_BG, text $T_FG" ;;
     *) echo "not a terminal; would use background $T_BG, text $T_FG" ;;
   esac
