@@ -119,9 +119,10 @@ pure-black `hc` theme is made for a black background, so use `termbg reset` with
 
 It sends two standard color escape codes (OSC 10/11) and only ever a validated
 `#rrggbb`. It works in iTerm2, Ghostty, kitty, WezTerm, Alacritty, gnome-terminal
-and most xterm-likes. **Terminal.app ignores them**, and inside **tmux** they are
-not forwarded (tmux 2.7 has no passthrough for them); in both cases `termbg` prints the exact
-profile setting or `tmux select-pane -P` command to use instead. The color is a
+and most xterm-likes. **Terminal.app ignores them**; there `termbg` prints the exact
+profile setting to use instead. Inside **tmux** they are wrapped in tmux's
+passthrough envelope, so they work, and they recolor the whole terminal window,
+not just one pane. The color is a
 property of your local window, so it stays after you `ssh` out; run
 `printf '\e]111\a\e]110\a'` locally (or open a new tab) to clear it.
 

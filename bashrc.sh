@@ -138,12 +138,21 @@ _cv_bgset() {                # $1 = preset name or #rrggbb  ->  T_BG T_FG T_MODE
   esac
 }
 
-# send the colors. returns 0 sent, 1 tmux, 2 Terminal.app, 3 not a terminal
+# send OSC codes (e.g. '11;#112233') to the terminal. Inside tmux each one is
+# wrapped in tmux's passthrough envelope so it reaches the outer terminal.
+_cv_osc() {
+  local p
+  for p in "$@"; do
+    if [ -n "${TMUX:-}" ]; then printf '\033Ptmux;\033\033]%s\007\033\\' "$p"
+    else printf '\033]%s\007' "$p"; fi
+  done
+}
+
+# send the colors. returns 0 sent, 2 Terminal.app, 3 not a terminal
 _cv_bg_send() {
-  [ -n "${TMUX:-}" ] && return 1
   [ "${TERM_PROGRAM:-}" = Apple_Terminal ] && return 2
   [ -t 1 ] || return 3
-  printf '\e]11;%s\a\e]10;%s\a' "$T_BG" "$T_FG"
+  _cv_osc "11;$T_BG" "10;$T_FG"
 }
 
 # say so if the background and the theme are on opposite sides of light/dark
@@ -168,9 +177,8 @@ termbg() {
       return 0 ;;
     reset|off)
       CVIM_TERMBG= _CV_BGMODE=
-      if [ -n "${TMUX:-}" ]; then echo "inside tmux, run:  tmux select-pane -P 'bg=default,fg=default'"
-      elif [ -t 1 ] && [ "${TERM_PROGRAM:-}" != Apple_Terminal ]; then
-        printf '\e]111\a\e]110\a'; echo "terminal colors reset"
+      if [ -t 1 ] && [ "${TERM_PROGRAM:-}" != Apple_Terminal ]; then
+        _cv_osc 111 110; echo "terminal colors reset"
       else echo "reset: use your terminal profile's own colors"; fi
       return 0 ;;
   esac
@@ -179,7 +187,6 @@ termbg() {
   _cv_bg_send
   case $? in
     0) echo "background $T_BG, text $T_FG.   (no change? your terminal ignores color codes: set them in its profile)" ;;
-    1) echo "inside tmux, run:  tmux select-pane -P 'bg=$T_BG,fg=$T_FG'" ;;
     2) echo "Terminal.app ignores color codes. Settings > Profiles > Text: background $T_BG, text $T_FG" ;;
     *) echo "not a terminal; would use background $T_BG, text $T_FG" ;;
   esac
