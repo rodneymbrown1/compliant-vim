@@ -244,8 +244,9 @@ function! s:Apply(name) abort
   call s:H('Conceal',      p.dim,   '',   '')
 
   call s:StatusIns(0)
-  " optional companion file (tools.vim) can re-tint extra groups after a theme change
+  " optional companion files (tools.vim, vim/lsp.vim) can re-tint extra groups after a theme change
   if exists('*CvAfterTheme') | call CvAfterTheme(p, function('s:H')) | endif
+  if exists('*CvLspTheme') | call CvLspTheme(p, function('s:H')) | endif
   " not while the vimrc is still loading: that paints Vim onto the main screen
   " before the alternate screen is entered, and your terminal text is lost on :q
   if v:vim_did_enter | redraw! | endif

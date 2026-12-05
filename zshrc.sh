@@ -7,3 +7,5 @@ _cv_btt() {
   [[ -d $d ]] && cd "$d"
 }
 precmd_functions=(${precmd_functions:#_cv_btt} _cv_btt)
+# btv: back to vim (resumes the vim that :btt suspended)
+alias btv=fg

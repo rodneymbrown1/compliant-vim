@@ -239,7 +239,7 @@ nnoremap <silent> <leader>j :lprev<CR>zz
 " clear search highlights (they otherwise stay until you search again)
 nnoremap <silent> <leader>h :nohlsearch<CR>
 " substitute the word under the cursor across the file
-nnoremap <leader>s:%s/\<<C-r><C-w>\>/<C-r><C-w>/gI<Left><Left><Left>
+nnoremap <leader>s :%s/\<<C-r><C-w>\>/<C-r><C-w>/gI<Left><Left><Left>
 
 " ===========================================================================
 "  2b. CLIPBOARD  (copy out of vim to your desktop: over ssh, inside tmux)
@@ -900,13 +900,13 @@ command! Tags call s:Tags()
 "    Vim cannot change its parent shell's directory, so this writes the path
 "    to ~/.cache/compliant-vim/cwd and suspends vim (like Ctrl-z). The shell
 "    hook in bashrc.sh (or the zsh line in README) cds there at the next
-"    prompt. Type  fg  to come back to the same vim session.
+"    prompt. Type  btv  to come back to the same vim session.
 " ===========================================================================
 function! s:BackToTerm() abort
   let l:d = exists('b:netrw_curdir') ? b:netrw_curdir : s:Dir()
   if !isdirectory(l:d) | return s:Err('btt: not a directory: ' . l:d) | endif
   call writefile([fnamemodify(l:d, ':p')], s:CacheDir() . '/cwd')
-  echo 'btt: ' . fnamemodify(l:d, ':~')
+  echo 'btt: ' . fnamemodify(l:d, ':~') . '  (btv to return)'
   suspend
 endfunction
 command! BTT call s:BackToTerm()
@@ -920,7 +920,7 @@ function! s:Keys() abort
     \ 'SETTINGS   4-space indent, nowrap, relative numbers, persistent undo, scrolloff 8',
     \ '',
     \ 'FILES      Space pv       file explorer (netrw)',
-    \ '           :btt           suspend vim, shell cds to netrw dir (fg returns)',
+    \ '           :btt           suspend vim, shell cds to netrw dir (btv returns)',
     \ '           Space ff       fuzzy: git files (Ctrl-p too)   Space fa  fuzzy: all files (Space pf too)',
     \ '                          in netrw these search the directory netrw is showing',
     \ '           Space ps       grep prompt -> quickfix (Ctrl-k/Ctrl-j next/prev, Space k/j for loclist)',
@@ -939,6 +939,7 @@ function! s:Keys() abort
     \ '           :Tags build tags (universal-ctags)   Ctrl-t jump back',
     \ '           insert: Ctrl-n/p choose, Ctrl-y accept, Ctrl-Space complete',
     \ '           :SynInfo       highlight group under cursor',
+    \ '           language server: ./install.sh --lsp adds vim/lsp.vim, then :LspStart and :LspKeys (menu as you type, Tab accepts)',
     \ '',
     \ 'EDITING     J/K (visual)   move selected lines     J  join, cursor stays',
     \ '           Ctrl-/         toggle comment (line, visual selection, or insert)',

@@ -266,6 +266,8 @@ _cv_btt() {
   d=$(<"$f"); rm -f "$f"
   [ -d "$d" ] && cd "$d"
 }
+# btv: back to vim (resumes the vim that :btt suspended)
+alias btv=fg
 case ";${PROMPT_COMMAND:-};" in
   *";_cv_btt;"*) ;;
   *) PROMPT_COMMAND="_cv_btt${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
