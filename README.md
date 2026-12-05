@@ -240,6 +240,8 @@ runs at startup except settings and mapping definitions.
 | Keys | Mode | Action |
 |---|---|---|
 | `J` / `K` | visual | move the selected lines down / up and re-indent them |
+| `Ctrl-/` | normal / visual / insert | toggle comment on the line or selected lines (uses `commentstring`; `//` for C-family) |
+| `Tab` / `Shift-Tab` | visual | indent / dedent the selected lines by `shiftwidth`, selection kept; dedent stops at column 0 |
 | `J` | normal | join the next line to this one; cursor stays where it was |
 | `Ctrl-d` / `Ctrl-u` | normal | half-page down / up, then center the cursor line |
 | `n` / `N` | normal | next / previous search match, centered, folds opened |

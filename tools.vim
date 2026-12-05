@@ -166,6 +166,54 @@ execute 'nnoremap <silent> <leader>R :source ' . fnameescape(s:self) . '<CR>'
 " move the selected lines, re-indenting as they go
 xnoremap <silent> J :m '>+1<CR>gv=gv
 xnoremap <silent> K :m '<-2<CR>gv=gv
+" Tab / Shift-Tab in visual mode indent / dedent the selected lines and keep
+" the selection, so repeated presses keep going. Dedent stops at column 0:
+" enough Shift-Tabs flatten a nested block, and Tab then indents from there.
+xnoremap <Tab> >gv
+xnoremap <S-Tab> <gv
+" Ctrl-/ toggles comments on the line (normal) or selected lines (visual).
+" Terminals send Ctrl-/ as Ctrl-_, so map both.
+function! s:ToggleComment(first, last) abort
+  let l:cs = &commentstring
+  if &filetype =~# '^\(c\|cpp\|java\|javascript\|typescript\|rust\|go\|cs\|php\|swift\|kotlin\|scala\)$'
+    let l:cs = '// %s'
+  elseif l:cs !~# '%s'
+    let l:cs = '# %s'
+  endif
+  let [l:pre, l:post] = split(l:cs, '%s', 1)
+  let l:pre_t = substitute(l:pre, '\s\+$', '', '')
+  let l:post_t = substitute(l:post, '^\s\+', '', '')
+  let l:lines = getline(a:first, a:last)
+  let l:pat = '^\(\s*\)' . escape(l:pre_t, '\/.*$^~[]') . '\s\?\(.\{-}\)' . '\s\?' . escape(l:post_t, '\/.*$^~[]') . '$'
+  let l:all = 1
+  let l:min = 9999
+  for l:l in l:lines
+    if l:l =~# '^\s*$' | continue | endif
+    if l:l !~# l:pat | let l:all = 0 | endif
+    let l:min = min([l:min, strdisplaywidth(matchstr(l:l, '^\s*'))])
+  endfor
+  let l:i = a:first
+  for l:l in l:lines
+    if l:l =~# '^\s*$'
+      let l:i += 1 | continue
+    endif
+    if l:all
+      call setline(l:i, substitute(l:l, l:pat, '\1\2', ''))
+    else
+      let l:ind = matchstr(l:l, '^\s*')
+      let l:body = strpart(l:l, len(l:ind))
+      " comment at the shallowest indent so the block stays aligned
+      let l:pad = repeat(' ', max([0, strdisplaywidth(l:ind) - l:min]))
+      let l:ind0 = strpart(l:ind, 0, len(l:ind) - len(l:pad))
+      let l:new = l:ind0 . l:pre_t . ' ' . l:pad . l:body . (l:post_t ==# '' ? '' : ' ' . l:post_t)
+      call setline(l:i, l:new)
+    endif
+    let l:i += 1
+  endfor
+endfunction
+nnoremap <silent> <C-_> :call <SID>ToggleComment(line('.'), line('.'))<CR>
+xnoremap <silent> <C-_> :<C-u>call <SID>ToggleComment(line("'<"), line("'>"))<CR>gv
+inoremap <silent> <C-_> <C-o>:call <SID>ToggleComment(line('.'), line('.'))<CR>
 " J joins lines but the cursor stays put
 nnoremap J mzJ`z
 " half-page jumps and search hits keep the cursor centered
@@ -893,6 +941,8 @@ function! s:Keys() abort
     \ '           :SynInfo       highlight group under cursor',
     \ '',
     \ 'EDITING     J/K (visual)   move selected lines     J  join, cursor stays',
+    \ '           Ctrl-/         toggle comment (line, visual selection, or insert)',
+    \ '           Tab/S-Tab      (visual) indent / dedent selection, stops at column 0',
     \ '           Ctrl-d/u, n/N  keep cursor centered     Space p (visual) paste, keep register',
     \ '           y, Space y/Y   copy to the desktop clipboard (OSC 52, works over ssh+tmux)',
     \ '           Space cb       copy as code block + path:lines  Space cp path:line  Space ca file',
