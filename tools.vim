@@ -939,7 +939,7 @@ function! s:Keys() abort
     \ '           :Tags build tags (universal-ctags)   Ctrl-t jump back',
     \ '           insert: Ctrl-n/p choose, Ctrl-y accept, Ctrl-Space complete',
     \ '           :SynInfo       highlight group under cursor',
-    \ '           language server: ./install.sh --lsp adds vim/lsp.vim, then :LspStart and :LspKeys (menu as you type, Tab accepts)',
+    \ '           language server: starts by itself when installed (install.sh --no-lsp skips it); :LspKeys (menu as you type, Tab accepts)',
     \ '',
     \ 'EDITING     J/K (visual)   move selected lines     J  join, cursor stays',
     \ '           Ctrl-/         toggle comment (line, visual selection, or insert)',

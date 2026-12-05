@@ -4,7 +4,7 @@
 "  WHAT THIS FILE IS
 "    A Language Server Protocol client written from scratch in plain Vimscript.
 "    Paste it BELOW vimrc (and tools.vim if you use it) in ~/.vimrc, or let
-"    ./install.sh --lsp do it. vimrc and tools.vim work without it.
+"    ./install.sh do it (install.sh --no-lsp leaves it out). vimrc and tools.vim work without it.
 "    Type :LspKeys for the cheat sheet.
 "
 "    The design follows what yegappan/lsp and prabirshrestha/vim-lsp do (one
@@ -14,8 +14,9 @@
 "
 "  WHAT THIS FILE DOES (security reviewers: grep to confirm)
 "    - Starts ONE long-running process per project: the language server you
-"      already installed (clangd, pyright-langserver, gopls ...). Only after you
-"      type :LspStart, unless you flip s:lsp_autostart. The command is a list,
+"      already installed (clangd, pyright-langserver, gopls ...). It starts when you
+"      open a file that server supports (or :LspStart); set cvim_lsp_autostart = 0
+"      to start only when you type :LspStart. The command is a list,
 "      run with no shell:  grep -nE 'job_start|ch_sendraw' vim/lsp.vim
 "    - Sends that server the text of the files you have open, over its stdin.
 "      That is the whole point of a language server. Check what the server
@@ -37,7 +38,7 @@
 "      admitted exactly two hex digits; file paths from a server reach :edit only
 "      through fnameescape().
 "    - Nothing runs on startup except settings, commands and autocmd
-"      definitions, and a PATH lookup if you turn on s:lsp_autostart.
+"      definitions, and a PATH lookup for the autostart (cvim_lsp_autostart = 0 turns it off).
 "    - No server is installed for you. A server that is not in $PATH is skipped.
 "
 "  Needs Vim 8.0 with +job +channel +timers. Optional extras when Vim has them:
@@ -49,7 +50,7 @@
 "##############################################################################
 
 " ---- knobs (g:cvim_lsp_* set earlier in ~/.vimrc win over these) -------------
-let s:lsp_autostart    = get(g:, 'cvim_lsp_autostart', 0)    " 1 = start a server when a matching file opens
+let s:lsp_autostart    = get(g:, 'cvim_lsp_autostart', 1)    " 1 = start a server when a matching file opens (0: only :LspStart)
 let s:lsp_maps         = get(g:, 'cvim_lsp_maps', 1)         " 0 = define no keys, use the :Lsp* commands
 let s:lsp_debounce     = get(g:, 'cvim_lsp_debounce', 150)   " ms after the last edit before the server hears of it
 let s:lsp_diag_signs   = get(g:, 'cvim_lsp_diag_signs', 1)   " E> W> I> H> in the sign column
@@ -61,6 +62,7 @@ let s:lsp_enter_accepts = get(g:, 'cvim_lsp_enter_accepts', 0) " 1 = Enter accep
 let s:lsp_cmp_min      = get(g:, 'cvim_lsp_complete_min', 1) " letters typed before the menu opens
 let s:lsp_cmp_delay    = get(g:, 'cvim_lsp_complete_delay', 20) " ms of quiet before asking the server
 let s:lsp_cmp_max      = get(g:, 'cvim_lsp_complete_max', 200) " entries kept in the menu
+let s:lsp_ctrl_jk      = get(g:, 'cvim_lsp_ctrl_jk', 1)      " 1 = Ctrl-j / Ctrl-k move down / up the open menu
 let s:lsp_pumheight    = get(g:, 'cvim_lsp_pumheight', 12)   " rows in the menu
 let s:lsp_cmp_docs     = get(g:, 'cvim_lsp_complete_docs', 0) " 1 = documentation beside the menu (Vim 8.1.1882+)
 let s:lsp_signature    = get(g:, 'cvim_lsp_signature', 1)    " show the signature after ( and ,
@@ -1317,6 +1319,12 @@ function! s:LspEnter() abort
   return "\<C-e>\<CR>"
 endfunction
 
+" Ctrl-j / Ctrl-k: down / up the menu (highlight only, like the arrow keys); with no menu
+" open they are the keys Vim gives them (newline, digraph)
+function! s:LspMenuMove(key, fallback) abort
+  return pumvisible() ? a:key : a:fallback
+endfunction
+
 " <expr> map for Ctrl-Space: asks the server, or falls back to Vim's own word completion
 function! s:LspComplete() abort
   return s:LspCmpAsk(1, '', 1) ? '' : "\<C-n>"
@@ -1699,6 +1707,15 @@ function! s:LspMaps(on) abort
     if a:on | execute 'inoremap <silent> <buffer> <expr> <Tab> <SID>LspTab()'
     else    | silent! iunmap <buffer> <Tab> | endif
   endif
+  if s:lsp_ctrl_jk
+    if a:on
+      execute 'inoremap <silent> <buffer> <expr> <C-j> <SID>LspMenuMove("\<Down>", "\<C-j>")'
+      execute 'inoremap <silent> <buffer> <expr> <C-k> <SID>LspMenuMove("\<Up>", "\<C-k>")'
+    else
+      silent! iunmap <buffer> <C-j>
+      silent! iunmap <buffer> <C-k>
+    endif
+  endif
   if a:on | execute 'inoremap <silent> <buffer> <expr> <CR> <SID>LspEnter()'
   else    | silent! iunmap <buffer> <CR> | endif
   let b:lsp_mapped = a:on
@@ -1709,7 +1726,7 @@ function! s:LspKeys() abort
   setlocal buftype=nofile bufhidden=wipe noswapfile nobuflisted nowrap nonumber norelativenumber nolist colorcolumn=
   silent! file cvim-lsp-keys
   call setline(1, [
-    \ 'START      :LspStart [server]   start the server for this filetype (or set cvim_lsp_autostart)',
+    \ 'START      :LspStart [server]   start the server by hand (it starts by itself unless cvim_lsp_autostart = 0)',
     \ '           :LspStop  :LspStopAll  :LspRestart  :LspStatus   :LspDebug (log)  :LspLog',
     \ '',
     \ 'KEYS       (only in buffers with a server; Space is <leader> with tools.vim)',
@@ -1720,7 +1737,8 @@ function! s:LspKeys() abort
     \ '           Ctrl-t jump back after gd/gD/gy/gi     Ctrl-o also works',
     \ '           insert: the menu opens as you type; Tab accepts the highlighted entry (plain Tab',
     \ '                   when no menu is open); Space, Backspace, Ctrl-e or Esc just dismiss it;',
-    \ '                   Enter is a newline (after Ctrl-n/p or an arrow it accepts); Ctrl-Space opens it',
+    \ '                   Ctrl-j / Ctrl-k move down / up the menu (also Down/Up, Ctrl-n/p)',
+    \ '                   Enter is a newline (after moving onto an entry it accepts); Ctrl-Space opens it',
     \ '',
     \ 'COMMANDS    :LspGotoDefinition :LspGotoDeclaration :LspGotoTypeDef :LspGotoImpl :LspShowReferences',
     \ '           :LspHover :LspShowSignature :LspRename [name] :LspCodeAction :LspFormat',

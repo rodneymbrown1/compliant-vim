@@ -6,8 +6,8 @@
 #                              ~/.zshrc <- zshrc.sh (only if zsh is your shell or ~/.zshrc exists)
 #   ./install.sh --all         also:      ~/.tmux.conf <- tmux.conf
 #   ./install.sh --no-tools    leave out tools.vim (colors only)
-#   ./install.sh --lsp         also add vim/lsp.vim (language-server client; starts
-#                              a server process only when you type :LspStart)
+#   ./install.sh --no-lsp      leave out vim/lsp.vim (the language-server client, on by
+#                              default: it starts a server when you open a file it supports)
 #   ./install.sh --uninstall   remove the managed blocks from those files
 #   ./install.sh --dry-run     show what would change, write nothing
 #
@@ -21,12 +21,13 @@ set -u
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || exit 1
 DEST=${HOME:?HOME is not set}
 
-all=0; tools=1; lsp=0; uninstall=0; dry=0
+all=0; tools=1; lsp=1; uninstall=0; dry=0
 for a in "$@"; do
   case $a in
     --all)       all=1 ;;
     --no-tools)  tools=0 ;;
     --lsp)       lsp=1 ;;
+    --no-lsp)    lsp=0 ;;
     --uninstall) uninstall=1 ;;
     --dry-run)   dry=1 ;;
     -h|--help)   sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;

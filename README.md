@@ -214,12 +214,14 @@ Go to definition / declaration / type / implementation, references, hover,
 signature help, completion, rename, code actions, format, outline, symbol
 search, and diagnostics (signs, underline, message on the cursor line).
 
-    ./install.sh --lsp          # appends vim/lsp.vim to ~/.vimrc after vimrc + tools.vim
+    ./install.sh                # appends vim/lsp.vim to ~/.vimrc after vimrc + tools.vim
+    ./install.sh --no-lsp       # leave it out
 
 It needs a language server **already installed** (`clangd`, `pyright-langserver`
 or `pylsp`, `gopls`, `rust-analyzer`, `typescript-language-server`,
 `bash-language-server`, `lua-language-server`). It installs nothing. Open a
-source file and type `:LspStart`; `:LspKeys` has the cheat sheet. In a buffer
+source file and the server starts by itself (`:LspStart` starts it by hand);
+`:LspKeys` has the cheat sheet. In a buffer
 with a server, `gd gD gy gi gr K [d ]d Space vrn Space vca Space vf Space vo
 Space vws` talk to the server; elsewhere `gd`/`gr`/`Space vrn` stay the ctags
 versions from `tools.vim`.
@@ -231,17 +233,18 @@ it**. Typing narrows the list case-blind and fuzzy (`gsl` finds `getStringLength
 Nothing touches your text until you accept, so to get past a menu that is in the
 way, just keep going: **Space, Backspace, Ctrl-e or Esc dismiss it**, and with no
 menu open Tab is a plain Tab (it also stays a plain Tab when the highlighted entry
-is already exactly what you typed). `Down`/`Up` or `Ctrl-n`/`Ctrl-p` move through
-the entries; Enter is always a newline unless you moved onto an entry first.
+is already exactly what you typed). `Ctrl-j`/`Ctrl-k` (also `Down`/`Up`, `Ctrl-n`/`Ctrl-p`) move down and up
+the entries; with no menu open `Ctrl-j`/`Ctrl-k` keep their usual meaning; Enter is always a newline unless you moved onto an entry first.
 `Ctrl-Space` opens the menu by hand. Tab and Enter are mapped only in buffers with
 a server attached, and `completeopt`/`pumheight` are changed only while you are in
 insert mode there.
 
 **What changes for the security reviewer.** This is the one file that starts a
-long-running process, so it is off until you ask:
+long-running process. It is on by default, and you can switch it off:
 
-* Nothing starts until `:LspStart` (or you set `g:cvim_lsp_autostart = 1`). The
-  server is run from a list, no shell: `grep -nE 'job_start|ch_sendraw' vim/lsp.vim`.
+* A server starts when you open a file it supports and its program is installed
+  (set `g:cvim_lsp_autostart = 0` to start only on `:LspStart`, or install with
+  `--no-lsp`). The server is run from a list, no shell: `grep -nE 'job_start|ch_sendraw' vim/lsp.vim`.
 * The server receives the text of the files you open. Check what *your server*
   does; Vim itself makes no network connection.
 * Edits the server sends (rename, code action, format) are applied to buffers
@@ -257,7 +260,7 @@ Add or reorder servers before the block in `~/.vimrc`:
 Other knobs: `g:cvim_lsp_autostart`, `_maps`, `_debounce`, `_diag_signs`,
 `_diag_under`, `_diag_echo`, `_autocomplete` (0 = no automatic menu, `Ctrl-Space`
 only), `_signature`, and for completion `_tab` (0 = leave Tab alone),
-`_enter_accepts` (1 = Enter accepts like Tab), `_complete_min` (letters before the
+`_enter_accepts` (1 = Enter accepts like Tab), `_ctrl_jk` (0 = leave Ctrl-j/Ctrl-k alone), `_complete_min` (letters before the
 menu opens, default 1), `_complete_delay` (ms, default 20), `_complete_max`,
 `_pumheight` (rows, default 12), `_complete_docs` (1 = documentation popup beside
 the menu, Vim 8.1.1882+).
