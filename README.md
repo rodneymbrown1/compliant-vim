@@ -1,26 +1,20 @@
 # compliant-vim
 
-Offline, dependency-free Vim + Bash + tmux setup, built to be **copy-pasted**
-into locked-down environments. A personal project. Nothing here is cloned,
-downloaded, or installed.
+## Offline, dependency-free Vim + Bash + tmux setup.
 
-| File | Paste into | Lines |
-|---|---|---|
-| `vimrc` | `~/.vimrc` | ~510 |
-| `bashrc.sh` | end of `~/.bashrc` | ~390 |
-| `tmux.conf` | `~/.tmux.conf` | ~70 |
+Nothing here is cloned, downloaded, or installed.
+
 
 Three files, no directories, no plugin manager. Works on Vim 8+ and bash 3.2+.
 Needs a 256-color terminal (`echo $TERM` should say `xterm-256color` or similar).
 
-## Install (about two minutes)
+# Features
 
-    # 1. paste each file's contents into the destination above, then:
-    source ~/.bashrc
-    tmux source-file ~/.tmux.conf     # only if tmux is already running
-    # 2. open vim. Type :Keys for the cheat sheet.
+## Netrw fuzzy Finder 
+space ff 
+use hold ctrl to use j and k
 
-## `:btt` (back to terminal)
+## Netrw `:btt` (back to terminal)
 
 In netrw, `:btt` suspends vim and your shell `cd`s to the directory you were browsing. Type `btv` (back to vim, an alias for `fg`) to return to the same vim. Bash gets the hook from `bashrc.sh`. For zsh, add this to `~/.zshrc`:
 
